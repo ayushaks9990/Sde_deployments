@@ -1,0 +1,31 @@
+"""The committed offset is the NEXT record the group will read."""
+from confluent_kafka import ConsumerGroupTopicPartitions, TopicPartition
+from confluent_kafka.admin import AdminClient, OffsetSpec
+from .kafka_producer import CATEGORIES, TOPICS, settings
+from .redis_client import cached
+
+def measure():
+    admin=AdminClient(settings())
+    partitions=[TopicPartition(topic,p) for topic in TOPICS for p in range(3)]
+    ends=admin.list_offsets({tp:OffsetSpec.latest() for tp in partitions},request_timeout=2)
+    groups={c+"-processing-group":[tp for tp in partitions if tp.topic=="orders."+c] for c in CATEGORIES}
+    groups["analytics-group"]=partitions
+    commits={g:admin.list_consumer_group_offsets([ConsumerGroupTopicPartitions(g,tps)],request_timeout=2)[g]
+             for g,tps in groups.items()}
+    lag={}
+    for group,future in commits.items():
+        try:
+            offsets=future.result().topic_partitions
+            for tp in offsets:
+                if tp.offset>=0 and not tp.error:
+                    lag[f"{group}/{tp.topic}/{tp.partition}"]=max(0,ends[tp].result().offset-tp.offset)
+        except Exception:
+            continue
+    return lag
+
+def snapshot():
+    try:
+        return cached("lag",10,measure)[0]
+    except Exception:
+        return {}
+

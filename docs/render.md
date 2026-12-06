@@ -1,0 +1,35 @@
+# Render classroom deployment
+
+The Blueprint describes two Docker web services in Oregon, a free PostgreSQL database and free Key Value. Supply a separate managed Kafka cluster. The dashboard's NGINX proxies /api to one public HTTPS backend. In this small cloud configuration Uvicorn shares its process with four Kafka consumer threads (each owns its own client and group). A generator subprocess starts only with explicit opt-in. Use Compose for independent scaling and two-backend balancing.
+
+## Before creating services
+
+Render lists free web, Postgres and Key Value instances. Free web instances sleep after 15 minutes without inbound traffic and share 750 active instance hours per workspace per month. Two constantly active web services can exhaust this allowance. A free database expires after 30 days and free Key Value can lose its data on restart. Its generator defaults here are paused. Workers stop while the web instance sleeps. Free web services can send private-network requests but cannot receive them. The frontend therefore uses the API's public HTTPS URL. Separate always-on background workers and multiple paid service instances incur compute charges. Managed Kafka has separate limits and pricing. Review the live estimate before applying. No cloud resources are created by downloading this project.
+
+Official references: [Free instances](https://render.com/docs/free), [pricing](https://render.com/pricing), [private networking](https://render.com/docs/private-network), [Blueprint fields](https://render.com/docs/blueprint-spec).
+
+## Deploy
+
+1. Push the extracted folder contents to a repository you control with render.yaml at its root. Keep .env private.
+2. In your managed Kafka console create orders.electronics, orders.clothing, orders.grocery, orders.completed and orders.failed. Give each **three partitions** and use the provider's replication policy. Grant the service identity producer, consumer, group and describe permissions including idempotent writes if required. Allow outbound connections from your Render region. The example expects SASL_SSL/PLAIN with publicly trusted TLS. Adjust KAFKA_MECHANISM for your provider.
+3. Select **New Blueprint** in Render, select your repo and review every plan and cost before applying. Enter bootstrap hosts (host:port without a URL scheme), Kafka username and password. For API_ORIGIN enter the intended public API origin including https:// and no trailing slash. If Render assigns a different name, update API_ORIGIN on the frontend and redeploy. Both Docker builds use the repository root.
+4. Wait for /health on the API and the frontend dashboard. The API bootstrap creates the schema idempotently. Health checks SQL availability. Check Kafka connectivity separately via worker logs and the Kafka table. Kafka UI is local-only. Both frontend and backend have public URLs. All normal cloud writes require X-Admin-Key, and reads expose synthetic orders publicly.
+5. For a short demonstration set INGEST_URL on the API to the frontend's actual https://YOUR-MONITOR.onrender.com/api/orders URL. Set GEN_ENABLED=1 and keep AUTO_START=0. Redeploy. Copy ADMIN_KEY from the API's secret environment into the dashboard, set 1 order/s for 30 seconds, apply and start. Confirm Completed appears and a group offset advances. Stop generation and reset GEN_ENABLED=0 when finished. Each session draws from a 300-order lifetime database cap. Keep the API and frontend origins distinct to avoid a proxy loop.
+6. If memory is tight or you need continuous independent processing, use the local configuration or budget for dedicated workers. With dedicated workers run uvicorn directly after schema setup, and use the worker commands from Compose; running the embedded and dedicated consumers together changes the experiment. Render handles replica routing when using its paid scaling options.
+
+## Environment reference
+
+| Variable | Meaning |
+|---|---|
+| DATABASE_URL, REDIS_URL | Managed internal connection strings supplied by the Blueprint. |
+| KAFKA_BOOTSTRAP, KAFKA_PROTOCOL, KAFKA_MECHANISM, KAFKA_USERNAME, KAFKA_PASSWORD | Broker hosts, TLS/auth protocol and service credentials; local broker uses plaintext inside Docker. KAFKA_CA_FILE optionally points to a mounted provider CA PEM. |
+| ADMIN_KEY, REQUIRE_ADMIN_INGEST | Shared secret and public-ingestion authentication toggle. Generator control routes always require the secret. |
+| GEN_ENABLED, AUTO_START, INGEST_URL | Explicit generator permission, initial running state and HTTP destination. |
+| GEN_RATE, MAX_RATE, GEN_DURATION, GEN_WEIGHTS, GEN_CONCURRENCY | Default and maximum rates, duration in seconds, three JSON percentages in electronics/clothing/grocery order, and maximum in-flight requests. |
+| MAX_ORDERS, HTTP_LIMIT, REQUIRE_LIMITER, ALLOW_INGEST | Durable admission cap, shared fixed-window requests per second, fail-closed limiter toggle and ingestion shutdown switch. |
+| PROCESS_DELAY, FAILURE_RATE | Worker delay in seconds and terminal failure probability (0–1). |
+| TOPIC, GROUP, INSTANCE | Local category subscription, consumer group and backend identity. |
+| API_ORIGIN, PORT | Frontend upstream HTTP origin and Render-assigned listening port. |
+
+This is a deployment recipe. Deployment, managed-provider compatibility, cloud resource use and latency require verification in your own account.
+
