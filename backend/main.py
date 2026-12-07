@@ -149,12 +149,20 @@ def kafka_stats():
               FROM analytics GROUP BY topic,partition ORDER BY topic,partition""")
         workers=rows(conn,"""SELECT topic,partition,consumer_id,count(*) n FROM orders
               WHERE processed_at IS NOT NULL GROUP BY topic,partition,consumer_id""")
+<<<<<<< HEAD
     return dict(topics=TOPICS,analytics=activity,workers=workers,**snapshot())
+=======
+    return dict(topics=TOPICS,analytics=activity,workers=workers,lag=snapshot())
+>>>>>>> 29e7754b5dfa2f15969c26ba702eeda16855e852
 
 @app.get("/generator/status")
 def generator_status():
     state=controls()
+<<<<<<< HEAD
     return {**state,"max_rate":int(os.getenv("MAX_RATE","500")),"metrics":r.hgetall("generator:metrics"),"online":bool(r.exists("generator:heartbeat")),
+=======
+    return {**state,"metrics":r.hgetall("generator:metrics"),"online":bool(r.exists("generator:heartbeat")),
+>>>>>>> 29e7754b5dfa2f15969c26ba702eeda16855e852
             "allowed":os.getenv("GEN_ENABLED","1")=="1"}
 
 def require_generation():

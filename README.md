@@ -2,6 +2,7 @@
 
 Watch a synthetic order move from an HTTP request to a database row, a keyed Kafka record and a completed order. Start with the automatic generator at 5 orders/s. The local database accepts at most 20,000 distinct orders (about 67 minutes at the default rate).
 
+<<<<<<< HEAD
 ## Render dashboard
 
 Both the API web service and the monitor web service serve the React dashboard at their public root. The original API endpoints, /docs and /health remain available on the API service. The monitor sends /api requests through NGINX. For this deployment its upstream is https://orderflow-api-efyq.onrender.com. The dashboard discovers the available Kafka partitions from the broker.
@@ -12,6 +13,8 @@ The release archive includes an upgrade patch for the existing main branch. Appl
 
 See docs/render.md for setup and generator controls.
 
+=======
+>>>>>>> 29e7754b5dfa2f15969c26ba702eeda16855e852
 ## First run
 
 Install Docker Desktop with Linux containers (Windows/macOS), or Docker Engine with the Compose v2 plugin (Linux). Start Docker, extract the ZIP, and open a terminal inside the folder containing docker-compose.yml. Internet access is needed for the first build. A multi-core machine with about 4 GB available to Docker is a reasonable starting point.
@@ -56,7 +59,11 @@ The smoke test inserts three orders via NGINX, repeats each request, rejects a c
 | Cache and controls | backend/redis_client.py · cached, controls and LIMIT | Which data can we rebuild from SQL? |
 | Dashboard | frontend/src/main.jsx · poll and control | What is measured, and over what interval? |
 
+<<<<<<< HEAD
 Read [the architecture](docs/architecture.md), follow [the fifteen experiments](docs/learning.md), then use [the Render deployment guide](docs/render.md). Python direct dependencies are pinned in requirements.txt, frontend versions in frontend/package.json, and infrastructure versions in docker-compose.yml. Both Docker images install the frontend dependencies from frontend/package-lock.json using npm ci.
+=======
+Read [the architecture](docs/architecture.md), follow [the fifteen experiments](docs/learning.md), then use [the Render deployment guide](docs/render.md). Python direct dependencies are pinned in requirements.txt, frontend versions in frontend/package.json, and infrastructure versions in docker-compose.yml. The frontend image resolves transitive npm dependencies at build time.
+>>>>>>> 29e7754b5dfa2f15969c26ba702eeda16855e852
 
 ## Operate the lab
 
