@@ -1,0 +1,44 @@
+"""Read-only deployment check: python -m scripts.verify_render API_URL MONITOR_URL"""
+import argparse
+import json
+from html.parser import HTMLParser
+from urllib.parse import urljoin
+from urllib.request import urlopen
+
+
+class Assets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.modules = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "script" and attrs.get("type") == "module" and attrs.get("src"):
+            self.modules.append(attrs["src"])
+
+
+def verify(origin):
+    base = origin.rstrip("/") + "/"
+    with urlopen(base, timeout=120) as response:
+        parser = Assets()
+        parser.feed(response.read().decode())
+    if not parser.modules:
+        raise ValueError(f"{base} did not serve a built React page")
+    for module in parser.modules:
+        with urlopen(urljoin(base, module), timeout=120) as response:
+            if "javascript" not in response.headers.get_content_type() or not response.read(1):
+                raise ValueError(f"{module} did not return JavaScript")
+    for path, required in [("health", "ready"), ("orders?size=1", "items"),
+                           ("kafka/stats", "partitions"), ("stats", "status")]:
+        with urlopen(urljoin(base, "api/" + path), timeout=120) as response:
+            payload = json.load(response)
+        if required not in payload or (required == "ready" and not payload[required]):
+            raise ValueError(f"{base}api/{path} returned an unexpected response")
+    print(f"PASS {base} serves the dashboard assets, API health, orders and statistics.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("origins", nargs="+")
+    for origin in parser.parse_args().origins:
+        verify(origin)
