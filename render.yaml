@@ -47,5 +47,3 @@ services:
     healthCheckPath: /api/health
     envVars:
       - {key: API_ORIGIN, value: "https://orderflow-api-efyq.onrender.com"}
-    envVars:
-      - {key: API_ORIGIN, sync: false}
