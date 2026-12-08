@@ -36,6 +36,10 @@ services:
       - {key: GEN_RATE, value: "1"}
       - {key: GEN_DURATION, value: "30"}
       - {key: GEN_ENABLED, value: "1"}
+<<<<<<< HEAD
+=======
+      - {key: GEN_ENABLED, value: "0"}
+>>>>>>> 2877c2b069f69e199640337af890b06886d78ec0
       - {key: AUTO_START, value: "0"}
       - {key: HTTP_LIMIT, value: "5"}
   - type: web

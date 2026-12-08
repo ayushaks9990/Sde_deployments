@@ -29,12 +29,25 @@ def verify(origin):
             if "javascript" not in response.headers.get_content_type() or not response.read(1):
                 raise ValueError(f"{module} did not return JavaScript")
     for path, required in [("health", "ready"), ("orders?size=1", "items"),
+<<<<<<< HEAD
                            ("kafka/stats", "partitions"), ("generator/status", "allowed"),
                            ("stats", "status")]:
+=======
+<<<<<<< HEAD
+                           ("kafka/stats", "partitions"), ("generator/status", "allowed"),
+                           ("stats", "status")]:
+=======
+                           ("kafka/stats", "partitions"), ("stats", "status")]:
+>>>>>>> e13c3925dcd96f3466ebe390655b7a534a2e5ff9
+>>>>>>> 2877c2b069f69e199640337af890b06886d78ec0
         with urlopen(urljoin(base, "api/" + path), timeout=120) as response:
             payload = json.load(response)
         if required not in payload or (required == "ready" and not payload[required]):
             raise ValueError(f"{base}api/{path} returned an unexpected response")
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> 2877c2b069f69e199640337af890b06886d78ec0
         if path == "kafka/stats":
             expected = {"orders." + name for name in
                         ("electronics", "clothing", "grocery", "completed", "failed")}
@@ -42,6 +55,11 @@ def verify(origin):
             if missing:
                 raise ValueError(f"{base} Kafka metadata missing for {', '.join(missing)}. "
                                  "Check topics, broker address, SASL credentials and CA certificate.")
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> e13c3925dcd96f3466ebe390655b7a534a2e5ff9
+>>>>>>> 2877c2b069f69e199640337af890b06886d78ec0
     print(f"PASS {base} serves the dashboard assets, API health, orders and statistics.")
 
 
