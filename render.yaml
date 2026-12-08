@@ -1,0 +1,49 @@
+databases:
+  - name: orderflow-db
+    plan: free
+    region: oregon
+    ipAllowList: []
+services:
+  - type: keyvalue
+    name: orderflow-cache
+    plan: free
+    region: oregon
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+  - type: web
+    name: orderflow-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/Dockerfile
+    dockerCommand: python -m scripts.cloud
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: {name: orderflow-db, property: connectionString}
+      - key: REDIS_URL
+        fromService: {name: orderflow-cache, type: keyvalue, property: connectionString}
+      - {key: KAFKA_BOOTSTRAP, sync: false}
+      - {key: KAFKA_USERNAME, sync: false}
+      - {key: KAFKA_PASSWORD, sync: false}
+      - {key: KAFKA_PROTOCOL, value: SASL_SSL}
+      - {key: KAFKA_MECHANISM, value: PLAIN}
+      - {key: ADMIN_KEY, generateValue: true}
+      - {key: REQUIRE_ADMIN_INGEST, value: "1"}
+      - {key: REQUIRE_LIMITER, value: "1"}
+      - {key: MAX_ORDERS, value: "300"}
+      - {key: MAX_RATE, value: "2"}
+      - {key: GEN_RATE, value: "1"}
+      - {key: GEN_DURATION, value: "30"}
+      - {key: GEN_ENABLED, value: "1"}
+      - {key: AUTO_START, value: "0"}
+      - {key: HTTP_LIMIT, value: "5"}
+  - type: web
+    name: orderflow-monitor
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./frontend/Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - {key: API_ORIGIN, value: "https://orderflow-api-efyq.onrender.com"}
