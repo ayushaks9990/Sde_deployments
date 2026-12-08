@@ -1,0 +1,138 @@
+name: orderflow-lite
+x-env: &env
+  DATABASE_URL: postgresql://lab:lab@postgres/lab
+  REDIS_URL: redis://redis:6379/0
+  KAFKA_BOOTSTRAP: kafka:9092
+  MAX_ORDERS: ${MAX_ORDERS:-20000}
+  MAX_RATE: ${MAX_RATE:-500}
+  HTTP_LIMIT: ${HTTP_LIMIT:-250}
+  GEN_RATE: ${GEN_RATE:-5}
+  GEN_WEIGHTS: '${GEN_WEIGHTS:-[34,33,33]}'
+  GEN_DURATION: ${GEN_DURATION:-0}
+  GEN_CONCURRENCY: ${GEN_CONCURRENCY:-16}
+  FAILURE_RATE: ${FAILURE_RATE:-0.02}
+  PROCESS_DELAY: ${PROCESS_DELAY:-0.08}
+x-ready: &ready
+  postgres: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  topics: {condition: service_completed_successfully}
+x-api: &api
+  build: {context: ., dockerfile: backend/Dockerfile}
+  image: orderflow-api:local
+  restart: unless-stopped
+  depends_on:
+    <<: *ready
+    admin-key: {condition: service_completed_successfully}
+  volumes: [admin:/run/orderflow:ro]
+  healthcheck:
+    test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health',timeout=4)"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
+x-worker: &worker
+  build: {context: ., dockerfile: consumers/Dockerfile}
+  image: orderflow-worker:local
+  depends_on: *ready
+  restart: unless-stopped
+  stop_grace_period: 30s
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: lab, POSTGRES_PASSWORD: lab, POSTGRES_DB: lab}
+    volumes: [pg:/var/lib/postgresql/data, ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U lab -d lab"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server","--appendonly","yes"]
+    volumes: [cache:/data]
+    healthcheck: {test: ["CMD","redis-cli","ping"], interval: 3s, timeout: 3s, retries: 30}
+    restart: unless-stopped
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes: [broker:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL","/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 25
+    restart: unless-stopped
+  topics:
+    image: apache/kafka:3.9.1
+    entrypoint: ["/bin/sh","/init.sh"]
+    volumes: [./kafka/create-topics.sh:/init.sh:ro]
+    depends_on: {kafka: {condition: service_healthy}}
+  admin-key:
+    image: python:3.12-slim
+    volumes: [admin:/run/orderflow]
+    command: ["python","-c","import secrets,pathlib; p=pathlib.Path('/run/orderflow/key'); p.exists() or p.write_text(secrets.token_urlsafe(32))"]
+  api1:
+    <<: *api
+    environment: {<<: *env, INSTANCE: api1}
+  api2:
+    <<: *api
+    environment: {<<: *env, INSTANCE: api2}
+  nginx:
+    image: nginx:1.28-alpine
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [./nginx/nginx.conf:/etc/nginx/nginx.conf:ro]
+    depends_on: {api1: {condition: service_healthy}, api2: {condition: service_healthy}}
+    healthcheck: {test: ["CMD","wget","-qO","/dev/null","http://127.0.0.1:8080/health"], interval: 5s, timeout: 4s, retries: 20}
+    restart: unless-stopped
+  order-generator:
+    build: {context: ., dockerfile: generator/Dockerfile}
+    environment: *env
+    depends_on: {nginx: {condition: service_healthy}}
+    stop_grace_period: 40s
+    restart: unless-stopped
+  electronics-consumer:
+    <<: *worker
+    environment: {<<: *env, TOPIC: orders.electronics, GROUP: electronics-processing-group}
+  clothing-consumer:
+    <<: *worker
+    environment: {<<: *env, TOPIC: orders.clothing, GROUP: clothing-processing-group}
+  grocery-consumer:
+    <<: *worker
+    environment: {<<: *env, TOPIC: orders.grocery, GROUP: grocery-processing-group}
+  analytics-consumer:
+    <<: *worker
+    command: [python,-m,consumers.analytics_consumer]
+    environment: *env
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    ports: ["127.0.0.1:8081:8080"]
+    environment: {KAFKA_CLUSTERS_0_NAME: local, KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: 'kafka:9092', KAFKA_CLUSTERS_0_READONLY: 'true'}
+    depends_on: {topics: {condition: service_completed_successfully}}
+    restart: unless-stopped
+  frontend:
+    build: {context: ., dockerfile: frontend/Dockerfile}
+    ports: ["127.0.0.1:3000:8080"]
+    depends_on: {nginx: {condition: service_healthy}}
+    restart: unless-stopped
+volumes:
+  pg: {}
+  cache: {}
+  broker: {}
+  admin: {}
+
