@@ -5,11 +5,14 @@ from unittest import TestCase, main
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 import json
+<<<<<<< HEAD
 import os
 
 # These tests mock SQL and Redis operations, including in a fresh checkout.
 os.environ.setdefault("DATABASE_URL", "postgresql://localhost/orderflow_test")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
+=======
+>>>>>>> e13c3925dcd96f3466ebe390655b7a534a2e5ff9
 
 from backend import kafka_producer as events
 from consumers import order_consumer as worker
